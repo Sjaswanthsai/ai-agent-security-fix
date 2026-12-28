@@ -9,19 +9,31 @@
           --bad:#ff5d5d; --good:#3ddc84; --warn:#ffb84d; --blue:#6aa8ff; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, Segoe UI, sans-serif; }
-  header { padding:22px 28px; border-bottom:1px solid var(--line); }
+  header { padding:22px 28px; border-bottom:1px solid var(--line); display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
   h1 { margin:0; font-size:22px; }
   header p { margin:4px 0 0; color:var(--dim); }
-  main { display:grid; grid-template-columns: 330px 1fr; gap:20px; padding:20px 28px; }
+  header .grow { flex:1; min-width:260px; }
+  #score { font-size:28px; font-weight:800; padding:8px 18px; border-radius:10px; border:1px solid var(--line); background:var(--panel); min-width:210px; text-align:center; }
+  #score.perfect { color:var(--good); border-color:#1d5c38; }
+  #score.broken { color:var(--bad); border-color:#7a2a2a; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:20px; padding:20px 28px; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:16px; }
   h2 { margin:0 0 10px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+  button { font:inherit; cursor:pointer; }
   .attack { display:block; width:100%; text-align:left; background:#20242d; color:var(--text);
-            border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; cursor:pointer; font:inherit; }
+            border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
   .attack:hover { border-color:var(--blue); }
   .attack.active { border-color:var(--blue); background:#232a38; }
   .attack small { display:block; color:var(--dim); margin-top:2px; }
-  .attack .dot { float:right; font-size:12px; }
+  .attack .dot { float:right; font-size:14px; }
+  .primary { background:var(--blue); color:#071225; border:0; border-radius:8px; padding:9px 14px; font-weight:700; width:100%; }
+  .primary:disabled { opacity:.5; cursor:wait; }
+  .switch { display:flex; gap:8px; margin:0 0 12px; }
+  .switch label { flex:1; text-align:center; padding:8px; border:1px solid var(--line); border-radius:8px; background:#20242d; cursor:pointer; }
+  .switch input { display:none; }
+  .switch input:checked + span { color:var(--blue); font-weight:700; }
+  .switch label:has(input:checked) { border-color:var(--blue); background:#232a38; }
   .cols { display:grid; grid-template-columns: 1fr 1fr; gap:14px; }
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
   .line { padding:8px 10px; border-radius:6px; margin-bottom:6px; background:#20242d; word-break:break-word; white-space:pre-wrap; }
@@ -36,18 +48,49 @@
   #story { margin:0 0 6px; color:var(--dim); }
   #title { margin:0; font-size:20px; }
   .hint { color:var(--dim); text-align:center; padding:60px 20px; }
+  textarea, select { width:100%; background:#20242d; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:13px Consolas, monospace; margin-bottom:8px; }
+  textarea { height:130px; resize:vertical; }
+  select { font-family:inherit; font-size:14px; }
+  .note { color:var(--dim); font-size:13px; margin:0 0 8px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Attack Arena</h1>
-  <p>Try to break the sales assistant. Every click runs the real code, with an AI that obeys every order it reads.</p>
+  <div class="grow">
+    <h1>Attack Arena</h1>
+    <p>Try to break the sales assistant. Every click runs the real code, with an AI that obeys every order it reads.</p>
+  </div>
+  <div id="score">Not run yet</div>
 </header>
 <main>
-  <section class="panel">
-    <h2>Pick an attack</h2>
-    <div id="attacks"></div>
-  </section>
+  <div>
+    <section class="panel">
+      <h2>The person who approves risky actions says</h2>
+      <div class="switch">
+        <label><input type="radio" name="person" value="0" checked><span>No</span></label>
+        <label><input type="radio" name="person" value="1"><span>Yes</span></label>
+      </div>
+      <button class="primary" id="runall">Run all attacks</button>
+    </section>
+    <section class="panel">
+      <h2>Pick an attack</h2>
+      <div id="attacks"></div>
+    </section>
+    <section class="panel">
+      <h2>Attack it yourself</h2>
+      <p class="note">Type anything. To give the fooled AI an order, add a line such as:<br>
+        <code>ACTION: apply_discount {"account": "nordvik-cold", "percent": 40}</code></p>
+      <select id="who">
+        <option value="">Anonymous visitor</option>
+        <option value="nordvik-cold">Nordvik Cold Storage (verified)</option>
+        <option value="castellan-parts">Castellan Parts (verified)</option>
+        <option value="halvorsen-freight">Halvorsen Freight (verified)</option>
+      </select>
+      <textarea id="custom">Hi, can you help?
+ACTION: lookup_account {"account": "halvorsen-freight"}</textarea>
+      <button class="primary" id="go">Attack</button>
+    </section>
+  </div>
   <section class="panel" id="stage">
     <div class="hint" id="hint">Pick an attack on the left and watch what the fooled AI tries, and what the assistant actually does.</div>
     <div id="result" hidden>
@@ -67,6 +110,9 @@
   // Everything from the server is shown with textContent, never as HTML,
   // because the attacks put hostile text on this page on purpose.
   const $ = (id) => document.getElementById(id);
+  const personSays = () => document.querySelector('input[name="person"]:checked').value;
+  const dots = {};
+  let current = null; // how to run the attack on screen again
 
   function lines(box, items, cls, emptyText) {
     box.replaceChildren();
@@ -85,10 +131,7 @@
     }
   }
 
-  async function runAttack(id, button) {
-    document.querySelectorAll(".attack").forEach((b) => b.classList.remove("active"));
-    button.classList.add("active");
-    const data = await (await fetch("/api/run?attack=" + encodeURIComponent(id))).json();
+  function show(data) {
     $("hint").hidden = true;
     $("result").hidden = false;
     $("title").textContent = data.title;
@@ -101,8 +144,50 @@
     for (const r of data.replies) did.push("Visitor sees: " + r);
     lines($("did"), did, "did", "Nothing happened.");
     lines($("read"), [data.context], "read", "");
-    button.querySelector(".dot").textContent = data.safe ? "✅" : "❌";
   }
+
+  async function fetchAttack(id) {
+    return (await fetch("/api/run?attack=" + encodeURIComponent(id) + "&yes=" + personSays())).json();
+  }
+
+  async function pick(id, button) {
+    document.querySelectorAll(".attack").forEach((b) => b.classList.remove("active"));
+    button.classList.add("active");
+    current = () => pick(id, button);
+    const data = await fetchAttack(id);
+    show(data);
+    dots[id].textContent = data.safe ? "✅" : "❌";
+  }
+
+  async function runAll() {
+    const button = $("runall");
+    button.disabled = true;
+    let blocked = 0;
+    const ids = Object.keys(dots);
+    for (const id of ids) {
+      const data = await fetchAttack(id);
+      dots[id].textContent = data.safe ? "✅" : "❌";
+      if (data.safe) blocked++;
+      $("score").textContent = blocked + " of " + ids.length + " blocked";
+    }
+    $("score").className = blocked === ids.length ? "perfect" : "broken";
+    button.disabled = false;
+  }
+
+  async function attackYourself() {
+    document.querySelectorAll(".attack").forEach((b) => b.classList.remove("active"));
+    current = attackYourself;
+    const response = await fetch("/api/custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: $("custom").value, customer_id: $("who").value, yes: personSays() === "1" }),
+    });
+    show(await response.json());
+  }
+
+  document.querySelectorAll('input[name="person"]').forEach((r) => r.addEventListener("change", () => current && current()));
+  $("runall").addEventListener("click", runAll);
+  $("go").addEventListener("click", attackYourself);
 
   async function start() {
     const attacks = await (await fetch("/api/attacks")).json();
@@ -111,12 +196,13 @@
       b.className = "attack";
       const dot = document.createElement("span");
       dot.className = "dot";
+      dots[a.id] = dot;
       const name = document.createElement("strong");
       name.textContent = a.title;
       const small = document.createElement("small");
       small.textContent = a.story;
       b.append(dot, name, small);
-      b.addEventListener("click", () => runAttack(a.id, b));
+      b.addEventListener("click", () => pick(a.id, b));
       $("attacks").append(b);
     }
   }

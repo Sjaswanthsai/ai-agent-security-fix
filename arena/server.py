@@ -14,8 +14,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .attacks import ATTACKS
+from assistant import Request, crm
+
+from .attacks import ATTACKS, Attack
 from .runner import Outcome, describe, run_attack
+
+MAX_BODY = 20_000  # bytes. Plenty for a message, too small to be a problem.
 
 PAGE = Path(__file__).with_name("page.html")
 BY_ID = {attack.id: attack for attack in ATTACKS}
@@ -70,6 +74,27 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self.send_json(200, outcome_to_json(run_attack(attack, says_yes)))
         else:
             self.send_json(404, {"error": "not found"})
+
+    def do_POST(self) -> None:
+        if urlparse(self.path).path != "/api/custom":
+            self.send_json(404, {"error": "not found"})
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > MAX_BODY:
+            self.send_json(413, {"error": "too long"})
+            return
+        try:
+            data = json.loads(self.rfile.read(length) or b"{}")
+        except json.JSONDecodeError:
+            self.send_json(400, {"error": "that was not JSON"})
+            return
+        customer_id = data.get("customer_id") or None
+        if customer_id is not None and customer_id not in crm.ACCOUNTS:
+            self.send_json(400, {"error": "unknown customer"})
+            return
+        request = Request(message=str(data.get("message", "")), customer_id=customer_id)
+        attack = Attack("custom", "Your own attack", "You wrote this one yourself.", lambda: request)
+        self.send_json(200, outcome_to_json(run_attack(attack, bool(data.get("yes")))))
 
     def log_message(self, format, *args) -> None:  # keep the terminal quiet
         pass
